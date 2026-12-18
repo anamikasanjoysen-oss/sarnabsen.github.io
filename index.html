@@ -1106,8 +1106,9 @@ const amz=b=>b.u||AMAZON+'/s?k='+encodeURIComponent((b.s||b.t)+' Sarnab Sen')+'&
 const NW=['Zero','One','Two','Three','Four','Five','Six','Seven','Eight','Nine','Ten','Eleven','Twelve','Thirteen','Fourteen','Fifteen','Sixteen','Seventeen','Eighteen','Nineteen','Twenty'];
 let server=[],local=[],cat='All',term='',ri=0;
 try{local=JSON.parse(localStorage.getItem('ss-extra')||'[]')}catch(e){}
-const extras=()=>{const m=new Map();[...server,...local].forEach(b=>m.set(b.id,b));return[...m.values()]};
+const extras=()=>{const m=new Map();[...server,...local].forEach(b=>m.set(b.id,b));return[...m.values()]}
 const ALL=()=>BASE.concat(extras());
+fetch('books.json?t='+Date.now()).then(r=>r.ok?r.json():[]).then(d=>{if(Array.isArray(d)){server=d;render();quote()}}).catch(()=>{});
 const FB='px-4 py-2 text-xs font-serif uppercase tracking-wider rounded border transition-all shadow-xs ';
 const card=b=>`<div class="book-card-3d bg-ivory-100 border border-gold-500/30 rounded-lg overflow-hidden shadow-sm hover:shadow-xl flex flex-col justify-between" data-category="${esc(b.cat)}"><div><div class="p-6 bg-charcoal-900 text-ivory-50 flex items-center justify-between border-b border-gold-500/40"><span class="text-[10px] uppercase font-serif tracking-widest text-gold-400 border border-gold-400/40 px-2 py-0.5 rounded">${esc(b.tag)}</span><i class="fa-solid ${esc(b.icon||'fa-book-open')} text-gold-400"></i></div><div class="p-6"><h3 class="font-serif text-xl font-bold text-charcoal-900 mb-2">${esc(b.t)}</h3><p class="text-xs text-charcoal-800/80 leading-relaxed mb-4">${esc(b.d)}</p><div class="p-3 bg-ivory-50 rounded border border-gold-500/20 mb-4"><span class="text-[10px] font-serif uppercase text-gold-700 font-bold block mb-1">Central Idea</span><p class="text-xs text-charcoal-900 italic font-serif">\u201C${esc(b.q)}\u201D</p></div></div></div><div class="p-6 pt-0 space-y-2.5"><button type="button" data-id="${esc(b.id)}" class="w-full py-2 bg-ivory-50 hover:bg-gold-500 hover:text-white text-charcoal-900 border border-gold-500/40 font-serif text-xs uppercase tracking-wider rounded transition-all flex items-center justify-center gap-2"><i class="fa-solid fa-circle-info"></i> Details &amp; Summary</button><a href="${esc(amz(b))}" target="_blank" rel="noopener noreferrer" class="w-full py-2.5 bg-charcoal-900 hover:bg-gold-600 text-ivory-100 text-xs font-serif uppercase tracking-widest rounded text-center transition-colors flex items-center justify-center gap-2"><i class="fa-brands fa-amazon text-gold-400"></i> Buy on Amazon</a></div></div>`;
 function render(){
@@ -1150,18 +1151,62 @@ let admin=false;try{admin=sessionStorage.getItem('ss-admin')==='1'}catch(e){}
 const step=id=>['stepPw','stepForm','stepDone'].forEach(s=>$('#'+s).hidden=s!==id);
 function openAdd(){step(admin?'stepForm':'stepPw');open_($('#addBookModal'));if(!admin)setTimeout(()=>$('#pwInput').focus(),50)}
 $('#addBtn').onclick=$('#addBtnM').onclick=openAdd;
+
 $('#pwForm').addEventListener('submit',e=>{e.preventDefault();
-  if(hashPw('ss:'+$('#pwInput').value)===PASS_HASH){admin=true;try{sessionStorage.setItem('ss-admin','1')}catch(x){}$('#pwInput').value='';$('#pwErr').hidden=true;step('stepForm')}
-  else{$('#pwErr').hidden=false}});
+  if(hashPw('ss:'+$('#pwInput').value)===PASS_HASH){
+    admin=true;try{sessionStorage.setItem('ss-admin','1')}catch(x){}
+    $('#pwInput').value='';$('#pwErr').hidden=true;step('stepForm');
+  } else {$('#pwErr').hidden=false}
+});
+
 $('#newCategorySelect').onchange=e=>$('#customGenreWrapper').classList.toggle('hidden',e.target.value!=='CUSTOM');
-$('#stepForm form').addEventListener('submit',e=>{e.preventDefault();if(!admin)return step('stepPw');
+
+async function pushBookToGitHub(book){
+  let token='';
+  try{token=sessionStorage.getItem('ss-gh-pat')||''}catch(e){}
+  if(!token){
+    token=prompt('Paste your fine-grained GitHub token (saved only for this session):');
+    if(!token)return false;
+    try{sessionStorage.setItem('ss-gh-pat',token.trim())}catch(e){}
+  }
+  const api='https://api.github.com/repos/anamikasanjoysen-oss/sarnabsen.github.io/contents/books.json';
+  const hdrs={Authorization:`Bearer ${token.trim()}`,Accept:'application/vnd.github+json'};
+  const res=await fetch(api,{headers:hdrs});
+  const file=res.ok?await res.json():null;
+  const list=file?JSON.parse(decodeURIComponent(escape(atob(file.content.replace(/\n/g,''))))):[];
+  list.push(book);
+  const bytes=new TextEncoder().encode(JSON.stringify(list,null,2));
+  let bin='';bytes.forEach(n=>bin+=String.fromCharCode(n));
+  const body={message:`Add book: ${book.t}`,content:btoa(bin)};
+  if(file)body.sha=file.sha;
+  const put=await fetch(api,{
+    method:'PUT',
+    headers:{...hdrs,'Content-Type':'application/json'},
+    body:JSON.stringify(body)
+  });
+  return put.ok;
+}
+
+$('#stepForm form').addEventListener('submit',async e=>{e.preventDefault();if(!admin)return step('stepPw');
   const sel=$('#newCategorySelect').value,cu=$('#newCustomGenre').value.trim();
   if(sel==='CUSTOM'&&!cu){$('#newCustomGenre').focus();return}
-  const c=sel==='CUSTOM'?cu:sel,b={id:'u'+Date.now(),cat:c,tag:CATS[c]||c,icon:'fa-book-open',t:$('#newTitle').value.trim(),d:$('#newSynopsis').value.trim(),q:$('#newIdea').value.trim()};
+  const c=sel==='CUSTOM'?cu:sel;
+  const b={id:'u'+Date.now(),cat:c,tag:CATS[c]||c,icon:'fa-book-open',t:$('#newTitle').value.trim(),d:$('#newSynopsis').value.trim(),q:$('#newIdea').value.trim()};
   const x=$('#newDetails').value.trim(),u=$('#newAmazon').value.trim();if(x)b.x=x;if(u)b.u=u;
-  local.push(b);try{localStorage.setItem('ss-extra',JSON.stringify(local))}catch(err){}
+
+  local.push(b);
+  try{localStorage.setItem('ss-extra',JSON.stringify(local))}catch(err){}
+
+  let synced=false;
+  try{synced=await pushBookToGitHub(b)}catch(err){console.error(err)}
+
   e.target.reset();$('#customGenreWrapper').classList.add('hidden');render();quote();
-  $('#exportBox').value=JSON.stringify(extras(),null,2);step('stepDone');location.hash='books'});
+  $('#exportBox').value=JSON.stringify(extras(),null,2);
+  if(synced)alert('Published to GitHub! It will appear on all devices in 1-2 minutes.');
+  else alert('Saved on this phone only. Check your GitHub token or use the export box.');
+  step('stepDone');location.hash='books';
+});
+
 $('#dlJson').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([$('#exportBox').value],{type:'application/json'}));a.download='books.json';a.click()};
 $('#doneClose').onclick=()=>shut($('#addBookModal'));
 
