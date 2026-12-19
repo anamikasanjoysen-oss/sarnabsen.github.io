@@ -1105,7 +1105,7 @@ const BASE=[
 const amz=b=>b.u||AMAZON+'/s?k='+encodeURIComponent((b.s||b.t)+' Sarnab Sen')+'&i=stripbooks';
 const NW=['Zero','One','Two','Three','Four','Five','Six','Seven','Eight','Nine','Ten','Eleven','Twelve','Thirteen','Fourteen','Fifteen','Sixteen','Seventeen','Eighteen','Nineteen','Twenty'];
 let server=[],local=[],cat='All',term='',ri=0;
-try{local=JSON.parse(localStorage.getItem('ss-extra')||'[]')}catch(e){}
+try{localStorage.removeItem('ss-extra');local=[]}catch(e){}
 const extras=()=>{const m=new Map();[...server,...local].forEach(b=>m.set(b.id,b));return[...m.values()]}
 const ALL=()=>BASE.concat(extras());
 fetch('books.json?t='+Date.now()).then(r=>r.ok?r.json():[]).then(d=>{if(Array.isArray(d)){server=d;render();quote()}}).catch(()=>{});
